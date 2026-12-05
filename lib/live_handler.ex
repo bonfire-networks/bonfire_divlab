@@ -119,6 +119,16 @@ defmodule Bonfire.Divlab.LiveHandler do
     end
   end
 
+  # the list page's layout switch: the lines, or a layout another extension registered (`ListPageLive.layouts/0`)
+  def handle_event("set_list_layout", %{"layout" => layout}, socket) do
+    layout =
+      Enum.find_value(Bonfire.Divlab.Web.ListPageLive.layouts(), :lines, fn {key, _} ->
+        if to_string(key) == layout, do: key
+      end)
+
+    {:noreply, assign(socket, layout: layout)}
+  end
+
   def handle_event("rename", %{"task_id" => task_id, "name" => name}, socket) do
     task_id
     |> Bonfire.Divlab.Tasks.rename(name, current_user: current_user_required!(socket))
@@ -211,11 +221,13 @@ defmodule Bonfire.Divlab.LiveHandler do
     end
   end
 
-  # a row's actions come from the Tasks page's board or from a list's page (`ListPageLive`, which has a `list`), and reload whichever sent them
+  # a row's actions come from the Tasks page's board, from a list's page (`ListPageLive`, which has a `list`), or from a component of another extension that shows rows and names its own `load/1` as `reload_module` (a list's layout, see `ListPageLive.layouts/0`), and reload whichever sent them
   defp reload(socket) do
-    if e(assigns(socket), :list, nil),
-      do: Bonfire.Divlab.Web.ListPageLive.load(socket),
-      else: Bonfire.Divlab.Web.TasksBoardLive.load(socket)
+    cond do
+      module = e(assigns(socket), :reload_module, nil) -> module.load(socket)
+      e(assigns(socket), :list, nil) -> Bonfire.Divlab.Web.ListPageLive.load(socket)
+      true -> Bonfire.Divlab.Web.TasksBoardLive.load(socket)
+    end
   end
 
   # the composer's lines in the order they were written: the `Lines` hook numbers them `choices[i][name]`

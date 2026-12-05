@@ -9,6 +9,8 @@ defmodule Bonfire.Divlab.Tasks do
 
   alias Bonfire.Common.Enums
   use Bonfire.Common.Settings
+  use Bonfire.Common.E
+  use Bonfire.Common.Localise
   alias ValueFlows.Planning.Intent
   alias ValueFlows.Planning.Intent.Intents
 
@@ -288,6 +290,261 @@ defmodule Bonfire.Divlab.Tasks do
     if Bonfire.Classify.ensure_update_allowed(Bonfire.Common.Utils.current_user(opts), group),
       do: Settings.put([__MODULE__, :enabled], enabled?, scope: group, skip_boundary_check: true),
       else: {:error, :not_permitted}
+  end
+
+  ## Board columns (team-docs `plans/kanban-pure-view.md`)
+  #
+  # A column is a label category (`type: :label`, no character, so it neither federates nor has a feed), filed under one of two roots: To do / Doing-style columns under `@columns_root_id`, the column that means finished under `@done_root_id`, as content labels are told apart by their parent (`Bonfire.Label.ContentLabels`). A list's columns and their order are `Assort.Ranked` rows with the column as item and the list as scope; a card's place in a column is a rank with the card as item and the column as scope; a card's column is a tag (`Bonfire.Tag.Tagged`) on the task.
+
+  @columns_root_id "6TASKC01VMNSR00T0000000000"
+  @done_root_id "6D0NEC01VMNSR00T0000000000"
+
+  @doc """
+  The columns of a list the user can see, in order, each as `%{id: id, name: name, done?: boolean}`. A list that has none yet gets To do, Doing and Done, the first time anyone asks.
+  """
+  def columns(list_id, opts) do
+    me = Bonfire.Common.Utils.current_user(opts)
+
+    with {:ok, list} <- fetch_list(list_id, me) do
+      case list_columns(list.id) do
+        [] -> create_default_columns(list.id)
+        columns -> {:ok, columns}
+      end
+    end
+  end
+
+  @doc """
+  A list as a board: its columns, in order, each with its items. An item goes in the column it's tagged with; a finished item goes in the done column, and an open one with no column (or tagged with the done column but reopened elsewhere) goes in the first column. Within a column, items placed by hand come first in that order, then the rest in the order they were written.
+
+  Returns `{:ok, [%{column: column, items: [item]}]}`.
+  """
+  def board(list_id, opts) do
+    with {:ok, columns} <- columns(list_id, opts),
+         {:ok, items} <- items(list_id, opts) do
+      column_ids = Enum.map(columns, & &1.id)
+      tagged = column_of_items(items, column_ids)
+      ranked = Bonfire.Social.Ranks.ids_by_scope(column_ids)
+      first = Enum.find(columns, &(!&1.done?)) || List.first(columns)
+      done = Enum.find(columns, & &1.done?)
+
+      by_column =
+        Enum.group_by(items, fn item ->
+          tagged_column = Enum.find(columns, &(&1.id == tagged[item.id]))
+
+          cond do
+            item.finished == true and done -> done.id
+            tagged_column && !tagged_column.done? -> tagged_column.id
+            true -> first.id
+          end
+        end)
+
+      {:ok,
+       Enum.map(columns, fn column ->
+         %{
+           column: column,
+           items: in_rank_order(Map.get(by_column, column.id, []), ranked[column.id] || [])
+         }
+       end)}
+    end
+  end
+
+  @doc """
+  Moves a task to `column_id`, at `position` among its cards (a 0-based slot, or `:first` / `:last`). Moving into the done column finishes the task, moving out of it reopens it. Needs `:tag` on the task's group, as `done/2` does, and the column must be one of the task's list's.
+  """
+  def move(task_id, column_id, position, opts) do
+    me = Bonfire.Common.Utils.current_user(opts)
+
+    with {:ok, task} <- fetch_to_triage(task_id, me),
+         columns when columns != [] <- list_columns(task.input_of_id),
+         %{} = column <- Enum.find(columns, &(&1.id == column_id)) || {:error, :not_found} do
+      others = columns |> Enum.map(& &1.id) |> List.delete(column.id)
+
+      repo().transact_with(fn ->
+        with {:ok, _} <- Bonfire.Tag.Tagged.thing_tags_remove(task, others),
+             {:ok, _} <- Bonfire.Tag.Tagged.thing_tags_insert(task, [column]),
+             {:ok, _} <- Bonfire.Social.Ranks.remove(task, others),
+             {:ok, _} <- rank_in_column(task, column, position, opts) do
+          if task.finished == column.done?,
+            do: {:ok, task},
+            else: update_task(task, %{finished: column.done?})
+        end
+      end)
+    else
+      [] -> {:error, :not_found}
+      error -> error
+    end
+  end
+
+  # ranks every card of the column in the order the board shows them, with the task at `position`: `board/2` shows ranked cards before unranked ones, so ranking the task alone would put it above cards that were never moved, whatever its slot
+  defp rank_in_column(task, column, position, opts) do
+    with {:ok, board} <- board(task.input_of_id, opts) do
+      shown =
+        board
+        |> Enum.find_value([], &(&1.column.id == column.id && &1.items))
+        |> Enum.map(& &1.id)
+        |> List.delete(task.id)
+
+      shown
+      |> List.insert_at(slot(position, length(shown)), task.id)
+      |> Enum.reduce_while({:ok, nil}, fn id, _ ->
+        case Bonfire.Social.Ranks.put(id, column.id, :last) do
+          {:ok, _} = ok -> {:cont, ok}
+          error -> {:halt, error}
+        end
+      end)
+    end
+  end
+
+  defp slot(:first, _count), do: 0
+  defp slot(:last, count), do: count
+  defp slot(index, count) when is_integer(index), do: index |> max(0) |> min(count)
+
+  @doc "Adds a column named `name` at the end of a list's columns. Needs `:tag` on the list's group, as renaming the list does."
+  def add_column(list_id, name, opts) do
+    me = Bonfire.Common.Utils.current_user(opts)
+
+    with {:ok, list} <- fetch_list(list_id, me),
+         :ok <- may_tag(me, list.context_id),
+         {:ok, _} <- columns(list.id, opts),
+         {:ok, column} <- create_column(name, @columns_root_id),
+         {:ok, _} <- Bonfire.Social.Ranks.put(column, list.id, :last) do
+      {:ok, %{id: column.id, name: name, done?: false}}
+    end
+  end
+
+  @doc "Renames a list's column. Needs `:tag` on the list's group."
+  def rename_column(list_id, column_id, name, opts) do
+    with {:ok, column} <- column_to_change(list_id, column_id, opts),
+         {:ok, profile} <-
+           column
+           |> repo().preload(:profile)
+           |> Map.get(:profile)
+           |> Ecto.Changeset.cast(%{name: name}, [:name])
+           |> Ecto.Changeset.validate_required([:name])
+           |> Ecto.Changeset.validate_length(:name, max: 255)
+           |> repo().update() do
+      {:ok, %{id: column.id, name: profile.name, done?: done_column?(column)}}
+    end
+  end
+
+  @doc "Moves a list's column to `position` among its columns (a 0-based slot, or `:first` / `:last`). Needs `:tag` on the list's group."
+  def move_column(list_id, column_id, position, opts) do
+    with {:ok, column} <- column_to_change(list_id, column_id, opts) do
+      Bonfire.Social.Ranks.put(column, list_id, position)
+    end
+  end
+
+  # the list's columns in order, from its ranks, with each one's name and whether it's the done column
+  defp list_columns(nil), do: []
+
+  defp list_columns(list_id) do
+    ids = Bonfire.Social.Ranks.ids(list_id)
+
+    categories =
+      from(c in Bonfire.Classify.Category, where: c.id in ^ids, preload: [:profile, :tree])
+      |> repo().all()
+      |> Map.new(&{&1.id, &1})
+
+    ids
+    |> Enum.map(&categories[&1])
+    |> Enum.reject(&is_nil/1)
+    |> Enum.map(&%{id: &1.id, name: e(&1, :profile, :name, nil), done?: done_column?(&1)})
+  end
+
+  defp done_column?(category),
+    do: e(repo().maybe_preload(category, :tree), :tree, :parent_id, nil) == @done_root_id
+
+  # To do, Doing, Done, created once: the list's row is locked so two first visits don't both create them
+  defp create_default_columns(list_id) do
+    repo().transact_with(fn ->
+      with :ok <- update_lock_list(list_id) do
+        case list_columns(list_id) do
+          [] ->
+            [
+              {l("To do"), @columns_root_id},
+              {l("Doing"), @columns_root_id},
+              {l("Done"), @done_root_id}
+            ]
+            |> Enum.reduce_while({:ok, []}, fn {name, root}, {:ok, acc} ->
+              with {:ok, column} <- create_column(name, root),
+                   {:ok, _} <- Bonfire.Social.Ranks.put(column, list_id, :last) do
+                {:cont, {:ok, acc ++ [%{id: column.id, name: name, done?: root == @done_root_id}]}}
+              else
+                error -> {:halt, error}
+              end
+            end)
+
+          columns ->
+            {:ok, columns}
+        end
+      end
+    end)
+  end
+
+  # a label with no character and no creator, as `Bonfire.Label.Labels.create/4` makes one
+  defp create_column(name, root_id) do
+    with {:ok, root} <- column_root(root_id) do
+      Bonfire.Classify.Categories.create(nil, %{
+        name: name,
+        type: :label,
+        # the root itself, not its id: with an id, `Categories.create/2` fetches the parent as the (nil) creator, which may not `:create` there, and files the column under nothing, so `done_column?/1` is false for Done
+        parent_category: root,
+        without_character: true
+      })
+    end
+  end
+
+  defp column_root(root_id) do
+    case Bonfire.Classify.Categories.get(root_id, skip_boundary_check: true) do
+      {:ok, root} ->
+        {:ok, root}
+
+      _ ->
+        Bonfire.Classify.Categories.create(nil, %{
+          id: root_id,
+          name: if(root_id == @done_root_id, do: "Done task columns", else: "Task columns"),
+          type: :label,
+          without_character: true
+        })
+    end
+  end
+
+  # a column of a list the user can see, if they may change the list's columns (`:tag` on its group)
+  defp column_to_change(list_id, column_id, opts) do
+    me = Bonfire.Common.Utils.current_user(opts)
+
+    with {:ok, list} <- fetch_list(list_id, me),
+         :ok <- may_tag(me, list.context_id),
+         true <- column_id in Bonfire.Social.Ranks.ids(list.id) || {:error, :not_found} do
+      case repo().one(from(c in Bonfire.Classify.Category, where: c.id == ^column_id)) do
+        nil -> {:error, :not_found}
+        column -> {:ok, column}
+      end
+    end
+  end
+
+  defp may_tag(me, group_id),
+    do: if(Bonfire.Boundaries.can?(me, :tag, group_id), do: :ok, else: {:error, :not_permitted})
+
+  # `%{item_id => column_id}` for the items tagged with one of the columns (the first column wins if a task somehow has two)
+  defp column_of_items([], _column_ids), do: %{}
+
+  defp column_of_items(items, column_ids) do
+    item_ids = Enum.map(items, & &1.id)
+
+    from(t in Bonfire.Tag.Tagged,
+      where: t.id in ^item_ids and t.tag_id in ^column_ids,
+      select: {t.id, t.tag_id}
+    )
+    |> repo().all()
+    |> Enum.sort_by(fn {_item, column} -> Enum.find_index(column_ids, &(&1 == column)) end, :desc)
+    |> Map.new()
+  end
+
+  # the items ranked by hand first, in that order, then the others as they came (written order)
+  defp in_rank_order(items, ranked_ids) do
+    {ranked, rest} = Enum.split_with(items, &(&1.id in ranked_ids))
+    Enum.sort_by(ranked, fn item -> Enum.find_index(ranked_ids, &(&1 == item.id)) end) ++ rest
   end
 
   defp view_filters(view, nil) when view in [:mine, :waiting, :mine_done], do: nil

@@ -25,6 +25,19 @@ defmodule Bonfire.Divlab.Web.ListPageLive do
   # the list this page loaded: once mounted, the page owns its list, which its own events change. The discussion passes its copy of `list` again whenever it re-renders (each new reply), which would bring old values back and reload every item
   data loaded_id, :any, default: nil
 
+  # how the items show: `:lines`, or the key of a layout another extension registered (`layouts/0`)
+  data layout, :atom, default: :lines
+
+  @doc """
+  The other ways to show a list's items, registered by other extensions as `config :bonfire, :ui, task_list: [layouts: [key: %{module: component, label: label, icon: icon}]]`, as `GroupLive.tab_component/1` reads group sections: only those whose module is enabled. Each `module` is a stateful component that takes the `list` and calls `Bonfire.Divlab.Tasks` for everything it reads or writes. Divlab names none of them.
+  """
+  def layouts do
+    Bonfire.Common.Config.get([:ui, :task_list, :layouts], [])
+    |> Enum.filter(fn {_key, layout} ->
+      is_atom(layout[:module]) and module_enabled?(layout[:module])
+    end)
+  end
+
   def update(%{list: %{id: list_id}} = assigns, %{assigns: %{loaded_id: list_id}} = socket),
     do: {:ok, assign(socket, Map.delete(assigns, :list))}
 

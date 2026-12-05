@@ -115,6 +115,47 @@
     {/if}
   </header>
 
+  {!-- the layout switch, only when another extension registered a layout (`layouts/0`) --}
+  <div
+    :if={layouts() != []}
+    role="group"
+    aria-label={l("Show items as")}
+    data-role="list_layouts"
+    class="join mb-3 self-start"
+  >
+    <button
+      type="button"
+      phx-click="Bonfire.Divlab:set_list_layout"
+      phx-value-layout="lines"
+      phx-target={@myself}
+      aria-pressed={to_string(@layout == :lines)}
+      class={"btn btn-sm join-item", "btn-active": @layout == :lines}
+    >
+      <#Icon iconify="ph:list-checks" class="size-4" />
+      {l("List")}
+    </button>
+    {#for {key, layout} <- layouts()}
+      <button
+        type="button"
+        phx-click="Bonfire.Divlab:set_list_layout"
+        phx-value-layout={key}
+        phx-target={@myself}
+        aria-pressed={to_string(@layout == key)}
+        class={"btn btn-sm join-item", "btn-active": @layout == key}
+      >
+        <Iconify.iconify :if={layout[:icon]} icon={layout[:icon]} class="size-4" />
+        {layout[:label] || key}
+      </button>
+    {/for}
+  </div>
+
+  {#if @layout != :lines && layouts()[@layout]}
+    <StatefulComponent
+      module={maybe_component(layouts()[@layout][:module], @__context__)}
+      id={"list_#{id(@list)}_layout_#{@layout}"}
+      list={@list}
+    />
+  {#else}
   {!-- no `overflow-hidden`: it would clip the rows' menus (the owner search's results); the first and last rows round their own hover background instead --}
   <ul
     id={"list_#{id(@list)}_lines"}
@@ -153,4 +194,5 @@
     :if={@items == [] && !(@may_edit && !@list.finished)}
     class="px-4 py-6 text-sm text-muted sm:px-6"
   >{l("No items yet.")}</p>
+  {/if}
 </section>
