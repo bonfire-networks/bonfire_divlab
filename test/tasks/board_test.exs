@@ -37,7 +37,12 @@ defmodule Bonfire.Divlab.Tasks.BoardTest do
     test "the first call creates To do, Doing and Done; a second one returns the same three",
          %{member: member, list: list} do
       assert {:ok, columns} = Tasks.columns(list.id, current_user: member)
-      assert Enum.map(columns, &{&1.name, &1.done?}) == [{"To do", false}, {"Doing", false}, {"Done", true}]
+
+      assert Enum.map(columns, &{&1.name, &1.done?}) == [
+               {"To do", false},
+               {"Doing", false},
+               {"Done", true}
+             ]
 
       assert {:ok, ^columns} = Tasks.columns(list.id, current_user: member)
     end
@@ -68,10 +73,14 @@ defmodule Bonfire.Divlab.Tasks.BoardTest do
       todo = column(list, member, "To do")
 
       assert {:ok, _} = Tasks.move(write.id, todo.id, 1, current_user: member)
-      assert cards(list, member) |> Enum.at(0) == {"To do", ["Archive the pad", "Write the note", "Send the deck"]}
+
+      assert cards(list, member) |> Enum.at(0) ==
+               {"To do", ["Archive the pad", "Write the note", "Send the deck"]}
 
       assert {:ok, _} = Tasks.move(write.id, todo.id, 2, current_user: member)
-      assert cards(list, member) |> Enum.at(0) == {"To do", ["Archive the pad", "Send the deck", "Write the note"]}
+
+      assert cards(list, member) |> Enum.at(0) ==
+               {"To do", ["Archive the pad", "Send the deck", "Write the note"]}
     end
 
     test "moving into Done finishes the task, moving out reopens it",

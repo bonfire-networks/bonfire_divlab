@@ -156,43 +156,43 @@
       list={@list}
     />
   {#else}
-  {!-- no `overflow-hidden`: it would clip the rows' menus (the owner search's results); the first and last rows round their own hover background instead --}
-  <ul
-    id={"list_#{id(@list)}_lines"}
-    phx-hook="Bonfire.Divlab.Web.ListPageLive#ListLines"
-    phx-target={@myself}
-    class="rounded-box border-hair border-divider divide-hair divide-divider [&>li:first-child]:rounded-t-box [&>li:last-child]:rounded-b-box"
-  >
-    {#for item <- @items}
-      <Bonfire.Divlab.Web.TaskRowLive
-        task={item}
-        view={:list}
-        members={@members}
-        may_delete={MapSet.member?(@deletable, id(item))}
-        event_target={@myself}
-        editable={@may_edit}
-      />
-    {/for}
-    {!-- the trailing line: typing in it and pressing Enter adds an item to this list, and pasting a checklist adds one per line; a closed list takes no new items (`Tasks.add_items/2`) --}
-    <li :if={@may_edit && !@list.finished} class="flex min-h-11 items-center gap-3 px-4 sm:px-6">
-      {!-- a plus, not a dashed circle: that one means "nobody owns it" --}
-      <#Icon iconify="ph:plus" class="size-4 shrink-0 text-base-content/50" />
-      <div id={"list_#{id(@list)}_add_wrap"} phx-update="ignore" class="min-w-0 flex-1">
-        <label for={"list_#{id(@list)}_add"} class="sr-only">{l("Add an item")}</label>
-        <input
-          id={"list_#{id(@list)}_add"}
-          data-role="list_add"
-          type="text"
-          autocomplete="off"
-          placeholder={if @items == [], do: l("Write the first item, then press Enter"), else: l("Add an item")}
-          class="w-full border-0 bg-transparent p-0 py-2 !text-base placeholder:text-base-content/40 focus:outline-none focus:ring-0"
+    {!-- no `overflow-hidden`: it would clip the rows' menus (the owner search's results); the first and last rows round their own hover background instead --}
+    <ul
+      id={"list_#{id(@list)}_lines"}
+      phx-hook="Bonfire.Divlab.Web.ListPageLive#ListLines"
+      phx-target={@myself}
+      class="rounded-box border-hair border-divider divide-hair divide-divider [&>li:first-child]:rounded-t-box [&>li:last-child]:rounded-b-box"
+    >
+      {#for item <- @items}
+        <Bonfire.Divlab.Web.TaskRowLive
+          task={item}
+          view={:list}
+          members={@members}
+          may_delete={MapSet.member?(@deletable, id(item))}
+          event_target={@myself}
+          editable={@may_edit}
         />
-      </div>
-    </li>
-  </ul>
-  <p
-    :if={@items == [] && !(@may_edit && !@list.finished)}
-    class="px-4 py-6 text-sm text-muted sm:px-6"
-  >{l("No items yet.")}</p>
+      {/for}
+      {!-- the trailing line: typing in it and pressing Enter adds an item to this list, and pasting a checklist adds one per line; a closed list takes no new items (`Tasks.add_items/2`) --}
+      <li :if={@may_edit && !@list.finished} class="flex min-h-11 items-center gap-3 px-4 sm:px-6">
+        {!-- a plus, not a dashed circle: that one means "nobody owns it" --}
+        <#Icon iconify="ph:plus" class="size-4 shrink-0 text-base-content/50" />
+        <div id={"list_#{id(@list)}_add_wrap"} phx-update="ignore" class="min-w-0 flex-1">
+          <label for={"list_#{id(@list)}_add"} class="sr-only">{l("Add an item")}</label>
+          <input
+            id={"list_#{id(@list)}_add"}
+            data-role="list_add"
+            type="text"
+            autocomplete="off"
+            placeholder={if @items == [], do: l("Write the first item, then press Enter"), else: l("Add an item")}
+            class="w-full border-0 bg-transparent p-0 py-2 !text-base placeholder:text-base-content/40 focus:outline-none focus:ring-0"
+          />
+        </div>
+      </li>
+    </ul>
+    <p
+      :if={@items == [] && !(@may_edit && !@list.finished)}
+      class="px-4 py-6 text-sm text-muted sm:px-6"
+    >{l("No items yet.")}</p>
   {/if}
 </section>

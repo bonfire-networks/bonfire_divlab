@@ -468,7 +468,8 @@ defmodule Bonfire.Divlab.Tasks do
             |> Enum.reduce_while({:ok, []}, fn {name, root}, {:ok, acc} ->
               with {:ok, column} <- create_column(name, root),
                    {:ok, _} <- Bonfire.Social.Ranks.put(column, list_id, :last) do
-                {:cont, {:ok, acc ++ [%{id: column.id, name: name, done?: root == @done_root_id}]}}
+                {:cont,
+                 {:ok, acc ++ [%{id: column.id, name: name, done?: root == @done_root_id}]}}
               else
                 error -> {:halt, error}
               end
