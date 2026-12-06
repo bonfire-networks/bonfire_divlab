@@ -45,6 +45,16 @@ defmodule Bonfire.Divlab.Tasks.CreateTest do
       refute Boundaries.can?(nil, :read, task)
     end
 
+    test "creates the task for a creator read fresh from the database, with no settings loaded",
+         %{member: member, group: group} do
+      {:ok, fresh_member} = Bonfire.Me.Users.by_id(member.id)
+
+      refute Ecto.assoc_loaded?(fresh_member.settings),
+             "control: the creator's settings are not loaded"
+
+      assert {:ok, _task} = create_task(fresh_member, group)
+    end
+
     test "refuses a group that doesn't exist", %{member: member} do
       assert {:error, message} = create_task(member, %{id: Needle.ULID.generate()})
       assert message =~ "group_not_found_or_not_permitted"

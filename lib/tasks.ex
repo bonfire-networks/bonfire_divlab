@@ -351,6 +351,9 @@ defmodule Bonfire.Divlab.Tasks do
   end
 
   defp run_epic(name, on, opts) do
+    # settings: acts read the user's settings (eg. to check which modules are enabled for them)
+    opts = repo().maybe_preload_in_opts(opts, :current_user, :settings)
+
     Bonfire.Epics.run_epic(__MODULE__, name, Keyword.put(opts, :on, on))
   end
 
