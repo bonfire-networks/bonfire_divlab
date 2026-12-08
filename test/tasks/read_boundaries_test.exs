@@ -1,6 +1,6 @@
 defmodule Bonfire.Divlab.Tasks.ReadBoundariesTest do
   @moduledoc """
-  G2: valueflows' Intent queries and the GraphQL `intent`, `intents` and `intents_pages` fields only return a task to people its boundaries allow.
+  G2: valueflows' Intent queries and the GraphQL `intent` and `intents` (connection) fields only return a task to people its boundaries allow.
 
   These test `bonfire_valueflows` code from here because its own test support doesn't compile in the app: `ValueFlows.Test.Faking` imports `Bonfire.API.GraphQL.Test.GraphQLFields`, which `bonfire_api_graphql` only defines when Grumble is loaded, and it isn't when that extension compiles as a dependency.
   """
@@ -22,13 +22,7 @@ defmodule Bonfire.Divlab.Tasks.ReadBoundariesTest do
 
   @intents """
   query {
-    intents { id }
-  }
-  """
-
-  @intents_pages """
-  query {
-    intents_pages { edges { id } }
+    intents { edges { node { id } } }
   }
   """
 
@@ -96,18 +90,11 @@ defmodule Bonfire.Divlab.Tasks.ReadBoundariesTest do
 
     test "`intents` lists the task for a member, not for a non-member or a guest",
          %{member: member, outsider: outsider, task: task} do
-      assert task.id in graphql_ids(@intents, member, ["intents"])
-      refute task.id in graphql_ids(@intents, outsider, ["intents"])
-      refute task.id in graphql_ids(@intents, nil, ["intents"])
-    end
+      path = ["intents", "edges"]
 
-    test "`intents_pages` lists the task for a member, not for a non-member or a guest",
-         %{member: member, outsider: outsider, task: task} do
-      path = ["intents_pages", "edges"]
-
-      assert task.id in graphql_ids(@intents_pages, member, path)
-      refute task.id in graphql_ids(@intents_pages, outsider, path)
-      refute task.id in graphql_ids(@intents_pages, nil, path)
+      assert task.id in graphql_ids(@intents, member, path)
+      refute task.id in graphql_ids(@intents, outsider, path)
+      refute task.id in graphql_ids(@intents, nil, path)
     end
   end
 
@@ -134,6 +121,6 @@ defmodule Bonfire.Divlab.Tasks.ReadBoundariesTest do
     result
     |> get_in([:data | path])
     |> List.wrap()
-    |> Enum.map(& &1["id"])
+    |> Enum.map(& &1["node"]["id"])
   end
 end
