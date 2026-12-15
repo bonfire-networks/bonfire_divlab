@@ -160,7 +160,7 @@ defmodule Bonfire.Divlab.Tasks.ListsTest do
       assert {:ok, %{finished: false}} = Tasks.reopen_list(list.id, current_user: member)
     end
 
-    # a closed list takes no new items (Ivan, 2026-11-09, from the tasks statechart), until it's reopened
+    # a closed list takes no new items, until it's reopened
     test "a closed list refuses new items, until it's reopened", %{member: member, group: group} do
       {:ok, %{list: list}} =
         Tasks.create_list(%{name: "Shipped"}, ["Done thing"], opts(member, group))

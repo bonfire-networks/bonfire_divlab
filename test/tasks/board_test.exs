@@ -1,5 +1,5 @@
 defmodule Bonfire.Divlab.Tasks.BoardTest do
-  @moduledoc "A list's columns and cards, as a board shows them (team-docs `plans/kanban-pure-view.md`)."
+  @moduledoc "A list's columns and cards, as a board shows them."
   use Bonfire.Divlab.DataCase, async: true
 
   import Bonfire.Me.Fake

@@ -292,7 +292,7 @@ defmodule Bonfire.Divlab.Tasks do
       else: {:error, :not_permitted}
   end
 
-  ## Board columns (team-docs `plans/kanban-pure-view.md`)
+  ## Board columns
   #
   # A column is a label category (`type: :label`, no character, so it neither federates nor has a feed), filed under one of two roots: To do / Doing-style columns under `@columns_root_id`, the column that means finished under `@done_root_id`, as content labels are told apart by their parent (`Bonfire.Label.ContentLabels`). A list's columns and their order are `Assort.Ranked` rows with the column as item and the list as scope; a card's place in a column is a rank with the card as item and the column as scope; a card's column is a tag (`Bonfire.Tag.Tagged`) on the task.
 
@@ -644,7 +644,7 @@ defmodule Bonfire.Divlab.Tasks do
   # `add_items/2` takes a shared lock on the list's row and `delete_list/2` an exclusive one, so they can't interleave. Both read the row again, so a list deleted meanwhile is `:not_found`
   defp share_lock_list(nil), do: :ok
 
-  # also refuses a list closed since `list_in_group/3` read it: a closed list takes no new items (Ivan, 2026-11-09)
+  # also refuses a list closed since `list_in_group/3` read it: a closed list takes no new items
   defp share_lock_list(list_id) do
     case repo().one(
            from(p in ValueFlows.Process,
@@ -671,7 +671,7 @@ defmodule Bonfire.Divlab.Tasks do
 
   defp locked(query), do: if(repo().one(query), do: :ok, else: {:error, :not_found})
 
-  # an open list the user can see in this group, or `nil` for no list: a closed list takes no new items (Ivan, 2026-11-09)
+  # an open list the user can see in this group, or `nil` for no list: a closed list takes no new items
   defp list_in_group(nil, _group_id, _me), do: {:ok, nil}
 
   defp list_in_group(list_id, group_id, me) do
