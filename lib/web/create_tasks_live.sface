@@ -83,6 +83,7 @@
                 <label for="task_list_title" class="sr-only">{l("List name")}</label>
                 <input
                   id="task_list_title"
+                  data-insert-text-at-cursor
                   name="post[post_content][name]"
                   type="text"
                   phx-hook="Bonfire.Divlab.Web.CreateTasksLive#Title"
@@ -96,6 +97,7 @@
                 <textarea
                   id="task_list_note"
                   name="post[list_note]"
+                  data-insert-at-cursor
                   rows="2"
                   placeholder={l("Add a description (optional)")}
                   class="w-full resize-none border-0 bg-transparent p-0 text-base text-base-content/80 placeholder:text-base-content/40 focus:outline-none focus:ring-0"
@@ -119,6 +121,7 @@
                 <input
                   id="task_line_0"
                   data-role="task_line"
+                  data-insert-at-cursor
                   name="choices[0][name]"
                   type="text"
                   autocomplete="off"

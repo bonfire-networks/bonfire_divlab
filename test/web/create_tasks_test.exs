@@ -34,6 +34,15 @@ defmodule Bonfire.Divlab.Web.CreateTasksTest do
     assert item_names(list.id, me) == ["Write the note", "Archive the pad"]
   end
 
+  test "the item and the description take what the toolbar inserts at the cursor, such as an emoji",
+       %{account: account, me: me, path: path} do
+    with_composer(account, me, path, fn composer ->
+      assert has_element?(composer, "#task_line_0[data-insert-at-cursor]")
+      assert has_element?(composer, "#task_list_note[data-insert-at-cursor]")
+      assert has_element?(composer, "#task_list_title[data-insert-text-at-cursor]")
+    end)
+  end
+
   test "a submit with no list is refused and creates nothing",
        %{account: account, me: me, group: group, path: path} do
     with_composer(account, me, path, fn composer ->
